@@ -51,7 +51,7 @@ The Command Palette provides the same actions: start/stop/restart/status, copy H
 
 HTTP is intended for the current VS Code window. Use **Copy HTTP Client Configuration** only while the server is running; it contains a live bearer token and should not be committed.
 
-Stdio is the durable option. **Add MCP Server to Agents...** writes a registration that invokes the stable bridge launcher. The bridge discovers the current window endpoint and credentials at connection time, so extension reloads and assigned-port changes do not leave an old token in agent configuration. See [docs/ConnectionExamples.md](docs/ConnectionExamples.md).
+Stdio is the durable option. **Add MCP Server to Agents...** writes a registration that invokes the stable bridge launcher. The bridge discovers the current window endpoint and credentials at connection time, so extension reloads and assigned-port changes do not leave an old token in agent configuration. See [Documentation/ConnectionExamples.md](Documentation/ConnectionExamples.md).
 
 One stdio registration can reach every trusted VS Code window open for the user. The bridge's `--workspace` (or its working directory) and `--port` choose the default window. A tool call that passes a `workspace` argument goes to the window that owns that path instead, whichever port that window uses. When no window owns the default and the call has no `workspace`, the call returns an error that points to `workspace` and `workspace_list`. No extra setting or registration change is needed.
 
@@ -74,13 +74,26 @@ The extension exposes these supported MCP tools:
 - `terminal_send_text` sends text with optional Enter execution.
 - `terminal_read` reads retained scrollback, optionally limited to the last N lines, while preserving the user's clipboard when safe.
 
+### Agent terminals
+
+These tools give an agent its own terminals that run in the background. They never focus, show, or reveal a terminal, and the user's selected terminal stays the same. Each terminal is named with the agent's prefix and shows an icon tinted for the agent (Claude Code, Codex, Antigravity, or a neutral fallback). Agents are told to use these tools only when instructed to run commands in VS Code terminals instead of their own shell.
+
+- `agent_terminal_create` creates an agent terminal with the default shell or a configured profile that sets a shell path, with an optional working directory and name. It reports whether shell integration is available.
+- `agent_terminal_run` runs a command and waits until it finishes or a timeout passes (30 seconds by default, at most 10 minutes). It returns an execution ID, whether the command completed, its exit code, and its output. A command still running at the timeout keeps buffering output.
+- `agent_terminal_read` reads the buffered output of a command by execution ID, or of the latest one, including a command that is still running.
+- `agent_terminal_send_text` sends text to an agent terminal, with optional Enter, to answer prompts or send Ctrl+C.
+- `agent_terminal_list` lists the open agent terminals in the window, with each one's agent, busy state, and last exit code. The user's own terminals are not listed.
+- `agent_terminal_close` closes an agent terminal and discards its buffered output.
+
+Output is captured through VS Code shell integration, not the clipboard. Without shell integration, `agent_terminal_run` only types the command into the shell and reports that no output was captured. Each terminal keeps output for its last 20 commands, and very long output keeps only its most recent lines.
+
 ### Workspace routing
 
 These apply when connecting through the stdio bridge:
 
 - Every tool accepts an optional `workspace` argument: the absolute path of a folder or `.code-workspace` file open in a trusted VS Code window, or a path inside one of its folders. The most specific matching folder wins. Without it, the call goes to the bridge's default window.
 - `workspace_list` lists the reachable windows with their workspace folders, workspace file, port, extension version, and which one is the default. It never returns tokens or endpoints.
-- Terminal IDs and debug sessions belong to the window that created them. Pass the same `workspace` on follow-up calls.
+- Terminal IDs, agent terminal IDs, and debug sessions belong to the window that created them. Pass the same `workspace` on follow-up calls.
 
 Tool schemas validate inputs and return structured, actionable errors. Terminal scrollback is limited to what VS Code still retains; discarded history cannot be recovered.
 
@@ -102,7 +115,7 @@ The effective requested port is resolved as sidebar workspace override, then VS 
 
 ## Compatibility and troubleshooting
 
-See [docs/Compatibility.md](docs/Compatibility.md) for the verified matrix and known limits. Common checks:
+See [Documentation/Compatibility.md](Documentation/Compatibility.md) for the verified matrix and known limits. Common checks:
 
 - If the server is stopped, trust the workspace and use **Start** or reload the window.
 - If a fixed port fails, free it or reset the override; the error is intentional and no fallback port is selected.
@@ -110,10 +123,11 @@ See [docs/Compatibility.md](docs/Compatibility.md) for the verified matrix and k
 - If a project mismatch is shown, use **Use Workspace Settings at Project Scope** for the affected root and agent.
 - If a skill is modified or partial, run **VS Code Iteration MCP: Install Skill...** from the Command Palette and review each per-agent result, or use **Manage** in the sidebar to uninstall and reinstall it for one agent.
 - If terminal output is missing, remember that only retained VS Code scrollback is available and clipboard formats can limit recovery.
+- If `agent_terminal_run` reports that no output was captured, the shell did not start VS Code shell integration. Check that `terminal.integrated.shellIntegration.enabled` is on and that the profile's shell is supported.
 
 ## Data handling and cleanup
 
-The extension listens only on `127.0.0.1`. It does not send workspace contents to a hosted service. HTTP credentials are generated per window and kept in runtime state; durable agent files contain bridge arguments, not the ephemeral token. The terminal reader temporarily uses the VS Code clipboard and restores it only when the copied value is still current.
+The extension listens only on `127.0.0.1`. It does not send workspace contents to a hosted service. HTTP credentials are generated per window and kept in runtime state; durable agent files contain bridge arguments, not the ephemeral token. The terminal reader temporarily uses the VS Code clipboard and restores it only when the copied value is still current. Agent terminals do not use the clipboard; their buffered output stays in memory and is discarded when the terminal closes.
 
 Uninstalling the extension removes its code, but it does not remove agent registrations or installed skills because those files may be shared with other tools. Remove the `vscode-iteration-mcp` entry from the selected native agent files and delete the installed `vscode-iteration-mcp` skill directories if they are no longer wanted. Runtime discovery files are disposable and can be removed after all bridge clients stop.
 
@@ -135,7 +149,7 @@ npm run package
 npm run inspect:vsix
 ```
 
-The test suites use isolated homes and disposable workspaces. `test:vsix` extracts the generated package and runs the Extension Development Host suite against packaged files. Windows CI builds and uploads the VSIX artifact without publication credentials. See [docs/Validation.md](docs/Validation.md) and [docs/Publishing.md](docs/Publishing.md).
+The test suites use isolated homes and disposable workspaces. `test:vsix` extracts the generated package and runs the Extension Development Host suite against packaged files. Windows CI builds and uploads the VSIX artifact without publication credentials. See [Documentation/Validation.md](Documentation/Validation.md) and [Documentation/Publishing.md](Documentation/Publishing.md).
 
 Contributions should preserve the stable VS Code API boundary, explicit unsupported results, scope/root isolation, and local-only credential handling. The repository uses the `Master` branch.
 

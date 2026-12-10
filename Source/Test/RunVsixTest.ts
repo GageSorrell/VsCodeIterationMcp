@@ -33,23 +33,26 @@ async function main(): Promise<void>
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vscode-iteration-mcp-vsix-it-"));
     const extracted = path.join(scratch, "package");
     const workspacePath = path.join(scratch, "trusted-workspace");
-    fs.mkdirSync(extracted, { recursive: true });
-    fs.cpSync(path.join(repositoryRoot, "Test", "trusted-workspace"), workspacePath, { recursive: true });
-    execFileSync(
-        "powershell.exe",
-        [
-            "-NoLogo",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            `Expand-Archive -LiteralPath ${powershellLiteral(vsixPath)} -DestinationPath ${powershellLiteral(extracted)} -Force`
-        ],
-        { stdio: "inherit" }
-    );
-
     try
     {
+        fs.mkdirSync(extracted, { recursive: true });
+        fs.cpSync(path.join(repositoryRoot, "Test", "trusted-workspace"), workspacePath, { recursive: true });
+        // Windows PowerShell 5.1's Expand-Archive accepts only the .zip extension.
+        const archivePath = path.join(scratch, "vscode-iteration-mcp.zip");
+        fs.copyFileSync(vsixPath, archivePath);
+        execFileSync(
+            "powershell.exe",
+            [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                `Expand-Archive -LiteralPath ${powershellLiteral(archivePath)} -DestinationPath ${powershellLiteral(extracted)} -Force`
+            ],
+            { stdio: "inherit" }
+        );
+
         const exitCode = await runTests({
             version: process.env.VSCODE_TEST_VERSION ?? "1.142.0",
             extensionDevelopmentPath: path.join(extracted, "extension"),

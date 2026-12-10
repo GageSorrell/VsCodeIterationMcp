@@ -144,6 +144,51 @@ interface TerminalReadData
     text: string;
 }
 
+interface AgentTerminalSessionData
+{
+    agent: string;
+    busy: boolean;
+    id: string;
+    name: string;
+    shellIntegration: boolean;
+}
+
+interface AgentTerminalOutputData
+{
+    completed: boolean;
+    executionId: string;
+    exitCode?: number;
+    output: string;
+}
+
+type AgentTerminalRunData =
+    | (AgentTerminalOutputData & { outputCaptured: true })
+    | { completed: false; outputCaptured: false };
+
+/** Creates a terminal for the user, shows it without taking focus, and waits until it is active. */
+async function showUserTerminal(name: string): Promise<vscode.Terminal>
+{
+    const terminal = vscode.window.createTerminal({ name });
+    terminal.show(true);
+    const deadline = Date.now() + 5_000;
+    while (vscode.window.activeTerminal !== terminal)
+    {
+        if (Date.now() > deadline)
+        {
+            throw new Error(`Timed out waiting for '${name}' to become the active terminal.`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return terminal;
+}
+
+/** The light and dark icon file names a terminal was created with. */
+function iconFiles(terminal: vscode.Terminal): { dark: string; light: string }
+{
+    const iconPath = (terminal.creationOptions as vscode.TerminalOptions).iconPath as { dark: vscode.Uri; light: vscode.Uri };
+    return { dark: path.basename(iconPath.dark.fsPath), light: path.basename(iconPath.light.fsPath) };
+}
+
 interface SkillInstallData
 {
     results: Array<{ agent: string; path?: string; status: string }>;
@@ -298,7 +343,20 @@ suite("MCP server and client connections", () =>
         const client = await httpClient(record);
         try
         {
-            assert.ok((await client.listTools()).tools.some((tool) => tool.name === "test_echo"));
+            const { tools } = await client.listTools();
+            assert.ok(tools.some((tool) => tool.name === "test_echo"));
+            assert.deepEqual(
+                tools.map((tool) => tool.name).filter((name) => name.startsWith("agent_terminal_")).sort(),
+                [ "close", "create", "list", "read", "run", "send_text" ].map((name) => `agent_terminal_${name}`)
+            );
+            const run = tools.find((tool) => tool.name === "agent_terminal_run")!;
+            assert.deepEqual([ ...(run.inputSchema.required ?? []) ].sort(), [ "command", "terminalId" ]);
+            const invalidTimeout = await terminalTool<never>(client, "agent_terminal_run", {
+                command: "echo",
+                terminalId: "unused",
+                timeoutMs: 600_001
+            });
+            assert.ok(!invalidTimeout.ok && invalidTimeout.error.code === "INVALID_ARGUMENT");
             assert.equal(await echoWindow(client), status.windowId);
         }
         finally
@@ -635,6 +693,114 @@ suite("MCP server and client connections", () =>
         if (!missing.ok)
         {
             assert.equal(missing.error.code, "NOT_FOUND");
+        }
+    });
+
+    test("agent terminals never steal focus from the user's terminal", async function ()
+    {
+        this.timeout(90_000);
+        const record = readRecord((await currentStatus()).windowId)!;
+        const claude = new Client({ name: "claude-code", version: "1.0.0" });
+        await claude.connect(new StreamableHTTPClientTransport(new URL(record.endpoint), {
+            requestInit: { headers: { Authorization: `Bearer ${record.token}` } }
+        }));
+        const generic = await httpClient(record);
+        const userTerminal = await showUserTerminal("focus-test user terminal");
+        let activeChanges = 0;
+        const activeSubscription = vscode.window.onDidChangeActiveTerminal(() => activeChanges++);
+        const assertUserTerminalActive = (step: string): void =>
+        {
+            assert.equal(vscode.window.activeTerminal, userTerminal, `the user's terminal stays active after ${step}`);
+            assert.equal(activeChanges, 0, `the active terminal never changes, through ${step}`);
+        };
+        try
+        {
+            const created = await terminalTool<AgentTerminalSessionData & { created: true }>(
+                claude,
+                "agent_terminal_create",
+                { name: "focus" }
+            );
+            assert.ok(created.ok, JSON.stringify(created));
+            assert.equal(created.data.agent, "claude-code");
+            assert.equal(created.data.name, "Claude Code: focus");
+            assertUserTerminalActive("agent_terminal_create");
+            const terminal = vscode.window.terminals.find((candidate) => candidate.name === created.data.name);
+            assert.ok(terminal, "the agent terminal exists in the window");
+            assert.deepEqual(iconFiles(terminal), { dark: "claude-code.svg", light: "claude-code.svg" });
+
+            const genericCreated = await terminalTool<AgentTerminalSessionData & { created: true }>(
+                generic,
+                "agent_terminal_create"
+            );
+            assert.ok(genericCreated.ok, JSON.stringify(genericCreated));
+            assert.equal(genericCreated.data.agent, "generic");
+            const genericTerminal = vscode.window.terminals.find((candidate) => candidate.name === genericCreated.data.name);
+            assert.ok(genericTerminal);
+            assert.deepEqual(iconFiles(genericTerminal), { dark: "generic-dark.svg", light: "generic-light.svg" });
+            assertUserTerminalActive("a generic client's agent_terminal_create");
+
+            const ran = await terminalTool<AgentTerminalRunData>(claude, "agent_terminal_run", {
+                command: "echo agent-mcp-ok",
+                terminalId: created.data.id,
+                timeoutMs: 20_000
+            });
+            assert.ok(ran.ok, JSON.stringify(ran));
+            if (created.data.shellIntegration)
+            {
+                assert.ok(ran.data.outputCaptured, JSON.stringify(ran));
+                assert.equal(ran.data.completed, true);
+                assert.equal(ran.data.exitCode, 0);
+                assert.match(ran.data.output, /agent-mcp-ok/u);
+            }
+            else
+            {
+                assert.equal(ran.data.outputCaptured, false, JSON.stringify(ran));
+            }
+            assertUserTerminalActive("agent_terminal_run");
+
+            const sent = await terminalTool<{ pressEnter: boolean; terminalId: string }>(claude, "agent_terminal_send_text", {
+                pressEnter: true,
+                terminalId: created.data.id,
+                text: "echo agent-mcp-sent"
+            });
+            assert.ok(sent.ok, JSON.stringify(sent));
+            assert.equal(sent.data.terminalId, created.data.id);
+            const read = await terminalTool<AgentTerminalOutputData>(claude, "agent_terminal_read", {
+                terminalId: created.data.id
+            });
+            if (ran.data.outputCaptured)
+            {
+                assert.ok(read.ok, JSON.stringify(read));
+                assert.equal(read.data.executionId, ran.data.executionId);
+                assert.match(read.data.output, /agent-mcp-ok/u);
+            }
+            else
+            {
+                assert.ok(!read.ok && read.error.code === "NOT_FOUND", JSON.stringify(read));
+            }
+            assertUserTerminalActive("agent_terminal_send_text and agent_terminal_read");
+
+            for (const id of [ created.data.id, genericCreated.data.id ])
+            {
+                const closed = await terminalTool<{ closed: true; id: string }>(claude, "agent_terminal_close", { terminalId: id });
+                assert.ok(closed.ok, JSON.stringify(closed));
+                assert.equal(closed.data.closed, true);
+            }
+            const listed = await terminalTool<Array<AgentTerminalSessionData>>(claude, "agent_terminal_list");
+            assert.ok(listed.ok, JSON.stringify(listed));
+            assert.equal(listed.data.some((session) => session.id === created.data.id), false);
+            assert.equal(listed.data.some((session) => session.id === genericCreated.data.id), false);
+
+            const unknown = await terminalTool<never>(claude, "agent_terminal_close", { terminalId: "agent-terminal-missing" });
+            assert.ok(!unknown.ok && unknown.error.code === "NOT_FOUND", JSON.stringify(unknown));
+            assertUserTerminalActive("agent_terminal_close");
+        }
+        finally
+        {
+            activeSubscription.dispose();
+            userTerminal.dispose();
+            await claude.close();
+            await generic.close();
         }
     });
 

@@ -18,9 +18,9 @@ const requiredFiles = [
     "Support.md",
     "License.md",
     "ThirdPartyNotices.md",
-    "docs/Compatibility.md",
-    "docs/ConnectionExamples.md",
-    "docs/Publishing.md",
+    "Documentation/Compatibility.md",
+    "Documentation/ConnectionExamples.md",
+    "Documentation/Publishing.md",
     "resources/icon.png",
     "resources/sidebar-icon.svg",
     "resources/skills/vscode-iteration-mcp/SKILL.md"
@@ -78,7 +78,7 @@ if (
     fail("resources/icon.png must be a PNG at least 128x128");
 }
 
-for (const relativePath of [ "ReadMe.md", "Support.md", "docs/Publishing.md" ])
+for (const relativePath of [ "ReadMe.md", "Support.md", "Documentation/Publishing.md" ])
 {
     const contents = read(relativePath);
     if (/\b(TODO|TBD|FIXME)\b/i.test(contents))

@@ -29,13 +29,16 @@ function powershellLiteral(value)
 
 try
 {
+    // Windows PowerShell 5.1's Expand-Archive accepts only the .zip extension.
+    const archivePath = path.join(scratch, "vscode-iteration-mcp.zip");
+    fs.copyFileSync(vsixPath, archivePath);
     execFileSync("powershell.exe", [
         "-NoLogo",
         "-NoProfile",
         "-ExecutionPolicy",
         "Bypass",
         "-Command",
-        `Expand-Archive -LiteralPath ${powershellLiteral(vsixPath)} -DestinationPath ` +
+        `Expand-Archive -LiteralPath ${powershellLiteral(archivePath)} -DestinationPath ` +
         `${powershellLiteral(scratch)} -Force`
     ], { stdio: "inherit" });
 

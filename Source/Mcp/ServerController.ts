@@ -22,6 +22,7 @@ import { readPortSetting } from "../Settings/Settings";
 import { DebuggerService } from "../Debugger/DebuggerService";
 import { createDebuggerTools } from "../Debugger/DebuggerTools";
 import { AgentTerminalService } from "../Terminal/AgentTerminalService";
+import { createAgentTerminalTools } from "../Terminal/AgentTerminalTools";
 import { TerminalService } from "../Terminal/TerminalService";
 import { createTerminalTools } from "../Terminal/TerminalTools";
 
@@ -95,6 +96,7 @@ export class ServerController implements vscode.Disposable
             tools: [
                 ...createDebuggerTools(this.debugger),
                 ...createTerminalTools(this.terminal),
+                ...createAgentTerminalTools(this.agentTerminals),
                 ...(isTestMode() ? createTestTools(this.windowId) : [])
             ]
         });
