@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { type RuntimeRecord, RuntimeRegistry } from "../../Runtime/Registry";
 import { Result } from "effect";
 import assert from "node:assert/strict";
-import { selectWindow } from "../../Bridge/Discovery";
+import { hasOwner, selectWindow } from "../../Bridge/Discovery";
 import test from "node:test";
 
 function record(windowId: string, folders: Array<string>, port: number, extra: Partial<RuntimeRecord> = {}): RuntimeRecord
@@ -89,6 +89,30 @@ test("a .code-workspace file selects its window", () =>
         Result.getOrThrow(selectWindow(records, { ...win, requestedPort: 0, workspace: "E:\\WS\\team.code-workspace" })).windowId,
         "multi"
     );
+});
+
+test("hasOwner says whether any window contains the workspace", () =>
+{
+    const records = [ record("a", [ "E:\\Projects\\Alpha" ], 4001), record("b", [ "E:\\Projects\\Beta" ], 4002) ];
+    assert.equal(hasOwner(records, "e:\\projects\\beta\\src", "win32"), true);
+    assert.equal(hasOwner(records, "E:\\Projects\\Gamma", "win32"), false);
+    assert.equal(hasOwner(records, "E:\\Projects\\AlphaTwo", "win32"), false, "a shared prefix is not ownership");
+    assert.equal(hasOwner([], "E:\\Projects\\Alpha", "win32"), false);
+});
+
+test("hasOwner ignores ports, so a port mismatch or ambiguity still counts as owned", () =>
+{
+    const duplicate = [ record("a", [ "E:\\Repo" ], 4001), record("b", [ "E:\\Repo" ], 4002) ];
+    assert.equal(hasOwner(duplicate, "E:\\Repo", "win32"), true);
+    const mismatch = selectWindow(duplicate, { ...win, requestedPort: 4999, workspace: "E:\\Repo" });
+    assert.ok(Result.isFailure(mismatch), "selectWindow still fails where hasOwner reports an owner");
+});
+
+test("hasOwner matches a .code-workspace file", () =>
+{
+    const records = [ record("multi", [ "E:\\A", "E:\\B" ], 4001, { workspaceFile: "E:\\ws\\team.code-workspace" }) ];
+    assert.equal(hasOwner(records, "E:\\WS\\team.code-workspace", "win32"), true);
+    assert.equal(hasOwner(records, "E:\\ws\\other.code-workspace", "win32"), false);
 });
 
 test("the registry lists live records, skips malformed files, and prunes dead owners", (t) =>

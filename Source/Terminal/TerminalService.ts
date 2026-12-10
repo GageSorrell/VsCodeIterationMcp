@@ -11,6 +11,8 @@ import { randomUUID } from "node:crypto";
 import * as vscode from "vscode";
 import { executeBuiltInCommand } from "../Commands/CommandCompatibility";
 import { ActionableError } from "../Core/Errors";
+import { limitLines, normalizeLineEndings } from "./OutputBuffer";
+import { readWindowsTerminalProfiles } from "./TerminalProfiles";
 
 export interface TerminalSession
 {
@@ -95,31 +97,13 @@ export class TerminalService implements vscode.Disposable
 
     listProfiles(): TerminalProfiles
     {
-        const configuration = vscode.workspace.getConfiguration("terminal.integrated");
-        const configured = configuration.get<unknown>("profiles.windows", {});
-        const defaultValue = configuration.get<unknown>("defaultProfile.windows");
-        const defaultProfile = typeof defaultValue === "string" && defaultValue.trim().length > 0
-            ? defaultValue
-            : undefined;
-        const names = new Set<string>();
-        if (isRecord(configured))
-        {
-            for (const name of Object.keys(configured))
-            {
-                names.add(name);
-            }
-        }
-        if (defaultProfile)
-        {
-            names.add(defaultProfile);
-        }
+        const { defaultProfile, profiles } = readWindowsTerminalProfiles(
+            vscode.workspace.getConfiguration("terminal.integrated")
+        );
         return {
             complete: false,
             defaultProfile,
-            profiles: [ ...names ].sort((left, right) => left.localeCompare(right)).map((name) => ({
-                isDefault: name === defaultProfile,
-                name
-            }))
+            profiles: profiles.map(({ isDefault, name }) => ({ isDefault, name }))
         };
     }
 
@@ -394,39 +378,4 @@ export class TerminalService implements vscode.Disposable
         this.operation = result.then(() => undefined, () => undefined);
         return result;
     }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown>
-{
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function normalizeLineEndings(value: string): string
-{
-    return value.replace(/\r\n?/g, "\n");
-}
-
-function limitLines(text: string, maxLines: number | undefined): { lineCount: number; text: string }
-{
-    if (text.length === 0)
-    {
-        return { lineCount: 0, text: "" };
-    }
-
-    const hasTrailingNewline = text.endsWith("\n");
-    const lines = text.split("\n");
-    if (hasTrailingNewline)
-    {
-        lines.pop();
-    }
-    const lineCount = lines.length;
-    if (maxLines === undefined || maxLines >= lineCount)
-    {
-        return { lineCount, text };
-    }
-    const selected = lines.slice(-maxLines);
-    return {
-        lineCount: selected.length,
-        text: `${selected.join("\n")}${hasTrailingNewline ? "\n" : ""}`
-    };
 }

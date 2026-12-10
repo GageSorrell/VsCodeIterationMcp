@@ -15,9 +15,9 @@ import assert from "node:assert/strict";
 import { createTestTools } from "../../Mcp/TestTools";
 import test from "node:test";
 
-async function connect(endpoint: string, token: string): Promise<Client>
+async function connect(endpoint: string, token: string, name = "unit-test"): Promise<Client>
 {
-    const client = new Client({ name: "unit-test", version: "1.0.0" });
+    const client = new Client({ name, version: "1.0.0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), {
         requestInit: { headers: { Authorization: `Bearer ${token}` } }
     }));
@@ -78,14 +78,25 @@ test("a real MCP client initializes, discovers tools, and calls the test handler
     const connection = host.getConnection()!;
     const client = await connect(connection.endpoint, connection.token);
     t.after(() => client.close());
+    const otherClient = await connect(connection.endpoint, connection.token, "other-test");
+    t.after(() => otherClient.close());
 
     const tools = await client.listTools();
     assert.deepEqual(tools.tools.map((tool) => tool.name), [ "test_echo" ]);
     assert.equal(tools.tools[0].inputSchema.type, "object");
 
     const result = await client.callTool({ arguments: { message: "hi" }, name: "test_echo" });
-    assert.deepEqual(result.structuredContent, { data: { message: "hi", windowId: "window-a" }, ok: true });
+    assert.deepEqual(result.structuredContent, {
+        data: { client: { name: "unit-test", version: "1.0.0" }, message: "hi", windowId: "window-a" },
+        ok: true
+    });
     assert.notEqual(result.isError, true);
+
+    const otherResult = await otherClient.callTool({ arguments: { message: "hi" }, name: "test_echo" });
+    assert.deepEqual(otherResult.structuredContent, {
+        data: { client: { name: "other-test", version: "1.0.0" }, message: "hi", windowId: "window-a" },
+        ok: true
+    });
 
     const invalid = await client.callTool({ arguments: { message: 42 }, name: "test_echo" });
     assert.equal(invalid.isError, true);

@@ -16,6 +16,12 @@ export { Schema };
 /** Tool input schemas decode without Effect services, so validation is synchronous. */
 export type ToolInputSchema = Schema.Codec<unknown, unknown, never, never>;
 
+/** Client metadata reported during MCP initialization. */
+export interface ToolCallContext
+{
+    client?: { name: string; version: string };
+}
+
 /** Type-erased tool shared by the MCP server; `call` never throws. */
 export interface ToolDefinition
 {
@@ -23,7 +29,7 @@ export interface ToolDefinition
     readonly description: string;
     /** JSON Schema generated from the Effect schema, advertised through `tools/list`. */
     readonly inputSchema: { type: "object"; [key: string]: unknown };
-    readonly call: (args: unknown) => Promise<StructuredResult<unknown>>;
+    readonly call: (args: unknown, context: ToolCallContext) => Promise<StructuredResult<unknown>>;
 }
 
 export interface ToolSpec<S extends ToolInputSchema, A>
@@ -31,7 +37,7 @@ export interface ToolSpec<S extends ToolInputSchema, A>
     name: string;
     description: string;
     input: S;
-    handler: (input: S["Type"]) => StructuredResult<A> | Promise<StructuredResult<A>>;
+    handler: (input: S["Type"], context: ToolCallContext) => StructuredResult<A> | Promise<StructuredResult<A>>;
 }
 
 /** Decodes untrusted input, mapping schema issues to an actionable INVALID_ARGUMENT error. */
@@ -58,7 +64,7 @@ export function toJsonSchema(schema: ToolInputSchema): ToolDefinition["inputSche
 export function defineTool<S extends ToolInputSchema, A>(spec: ToolSpec<S, A>): ToolDefinition
 {
     return {
-        async call(args: unknown): Promise<StructuredResult<unknown>>
+        async call(args: unknown, context: ToolCallContext): Promise<StructuredResult<unknown>>
         {
             const input = decodeInput(spec.input, args ?? {});
             if (Result.isFailure(input))
@@ -67,7 +73,7 @@ export function defineTool<S extends ToolInputSchema, A>(spec: ToolSpec<S, A>): 
             }
             try
             {
-                return await spec.handler(input.success);
+                return await spec.handler(input.success, context);
             }
             catch (error: unknown)
             {

@@ -99,6 +99,10 @@
         "title": "VS Code Iteration MCP: Install Skill..."
       },
       {
+        "command": "vscodeIterationMcp.manageSkill",
+        "title": "VS Code Iteration MCP: Manage Skill..."
+      },
+      {
         "command": "vscodeIterationMcp.setPortOverride",
         "title": "VS Code Iteration MCP: Set Workspace Port Override..."
       },

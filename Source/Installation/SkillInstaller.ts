@@ -14,6 +14,7 @@ import * as vscode from "vscode";
 import { AGENT_ADAPTERS, type AgentAdapter, type SupportedAgent } from "../Agents/AgentAdapters";
 import type { InstallScope, ScopeContext } from "./ScopeService";
 import { ActionableError } from "../Core/Errors";
+import { isSkillPresent } from "./SkillSummary";
 import { randomUUID } from "node:crypto";
 import { writeFileAtomicSync } from "../Runtime/FileUtils";
 
@@ -29,6 +30,7 @@ export type SkillInstallStatus =
     | "cancelled"
     | "error"
     | "skipped"
+    | "uninstalled"
     | "unchanged"
     | "updated";
 
@@ -56,6 +58,12 @@ export interface SkillInstallReport
     scope: InstallScope;
     sourcePath: string;
     workspaceFolder?: string;
+}
+
+export interface SkillUninstallReport
+{
+    agent: SupportedAgent;
+    results: ReadonlyArray<SkillTargetResult>;
 }
 
 interface SkillFileState
@@ -132,11 +140,16 @@ export class SkillInstaller implements vscode.Disposable
         return results;
     }
 
-    async install(scopeContext: ScopeContext): Promise<SkillInstallReport>
+    /** Installs the bundled skill at one scope, for every supported agent or only for `agents`. */
+    async install(
+        scopeContext: ScopeContext,
+        agents?: ReadonlyArray<SupportedAgent>
+    ): Promise<SkillInstallReport>
     {
         const bundle = this.readBundle();
         this.validateScopeContext(scopeContext);
-        const targets = this.targets(scopeContext.scope, scopeContext.workspaceFolder);
+        const targets = this.targets(scopeContext.scope, scopeContext.workspaceFolder)
+            .filter((target: SkillTarget) => agents === undefined || agents.includes(target.agent));
         if (scopeContext.scope === "system")
         {
             const destinations = targets.map((target: SkillTarget) =>
@@ -145,8 +158,10 @@ export class SkillInstaller implements vscode.Disposable
             const choice = await vscode.window.showWarningMessage(
                 "System skill installation writes to the following machine-wide destinations: " +
                 `${destinations.join("; ")}. Claude Code managed locations can affect which ` +
-                "other scopes load. " +
-                "Codex System remains unsupported until a native Windows destination is verified.",
+                "other scopes load." +
+                (targets.some((target: SkillTarget) => target.agent === "codex")
+                    ? " Codex System remains unsupported until a native Windows destination is verified."
+                    : ""),
                 "Continue",
                 "Cancel"
             );
@@ -275,6 +290,51 @@ export class SkillInstaller implements vscode.Disposable
                 ? {}
                 : { workspaceFolder: scopeContext.workspaceFolder.uri.fsPath })
         };
+    }
+
+    /**
+     * Removes every installed copy of the skill for one agent, across all scopes and workspace
+     * roots. A copy that differs from the bundled skill is removed only after confirmation.
+     */
+    async uninstall(agent: SupportedAgent): Promise<SkillUninstallReport>
+    {
+        const installed = this.inspectAll().filter((result: SkillTargetResult) =>
+            result.agent === agent && result.path !== undefined && isSkillPresent(result.status)
+        );
+        const results: Array<SkillTargetResult> = [];
+        for (const target of installed)
+        {
+            const { message: _, ...base } = target;
+            const filePath = target.path!;
+            if (target.status === "modified")
+            {
+                const choice = await vscode.window.showWarningMessage(
+                    `${displayAgent(agent)} has a modified skill at ${filePath}. ` +
+                    "Uninstalling it deletes those modifications.",
+                    { modal: true },
+                    "Uninstall"
+                );
+                if (choice !== "Uninstall")
+                {
+                    results.push({ ...base, message: "The modified skill was kept.", status: "skipped" });
+                    continue;
+                }
+            }
+            try
+            {
+                removeSkillFile(filePath);
+                results.push({ ...base, status: "uninstalled" });
+            }
+            catch (error: unknown)
+            {
+                results.push({
+                    ...base,
+                    message: error instanceof Error ? error.message : String(error),
+                    status: "error"
+                });
+            }
+        }
+        return { agent, results };
     }
 
     dispose(): void
@@ -517,6 +577,20 @@ function readFileState(filePath: string): SkillFileState
             return { exists: false, readable: true };
         }
         return { exists: true, readable: false };
+    }
+}
+
+/** Deletes the skill file, then its skill directory only when nothing else remains in it. */
+function removeSkillFile(filePath: string): void
+{
+    fs.rmSync(filePath, { force: true });
+    try
+    {
+        fs.rmdirSync(path.dirname(filePath));
+    }
+    catch
+    {
+        // The directory holds other files (such as backups) or is already gone.
     }
 }
 

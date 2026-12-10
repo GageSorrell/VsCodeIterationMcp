@@ -22,7 +22,7 @@ export function createTestTools(windowId: string): Array<ToolDefinition>
     return [
         defineTool({
             description: "Test-only: echo a message with the identity of the VS Code window that handled it.",
-            handler: ({ message }: { readonly message: string; }) => Result.succeed({ message, windowId }),
+            handler: ({ message }, { client }) => Result.succeed({ client, message, windowId }),
             input: Schema.Struct({ message: Schema.String }),
             name: TestEchoTool
         })

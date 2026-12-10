@@ -18,8 +18,8 @@ The Extension Development Host tests use disposable workspace copies and isolate
 
 ## Verified coverage
 
-- 32 focused Node unit tests covering discovery/routing, bridge arguments and launcher behavior, validation, authentication, transport lifecycle, port precedence, profile identity, and disposable resources.
-- 21 Windows Extension Development Host tests covering HTTP and stdio MCP initialization, tool discovery/calls, launch profiles, compounds, pause/continue/stepping/restart/stop, terminal creation/switching/input/scrollback, clipboard preservation, workspace trust, Settings/override precedence, fixed-port failure, skill installation, native agent config merging, project mismatch repair, and sidebar manifest contributions.
+- 74 focused Node unit tests covering discovery/routing, bridge arguments and launcher behavior, validation, authentication, transport lifecycle, port precedence, profile identity, disposable resources, terminal output buffering and ANSI stripping, terminal profile resolution, agent terminal identity and icons, and the sidebar's installed-skill summary.
+- 22 Windows Extension Development Host tests covering HTTP and stdio MCP initialization, tool discovery/calls, launch profiles, compounds, pause/continue/stepping/restart/stop, terminal creation/switching/input/scrollback, clipboard preservation, workspace trust, Settings/override precedence, fixed-port failure, skill installation and per-agent skill management, native agent config merging, project mismatch repair, and sidebar manifest contributions.
 - The packaged VSIX runner extracts `dist/vscode-iteration-mcp.vsix` into a temporary directory and runs the same Extension Development Host suite against packaged files rather than the repository source tree.
 - The clean-profile runner installs `dist/vscode-iteration-mcp.vsix` with the VS Code CLI into a disposable user-data/extensions directory, then runs the same suite from the installed extension directory.
 - The packaged manifest includes the Activity Bar icon, primary sidebar view, Settings contribution, commands, bridge, bundled skill, and runtime files required by the extension.

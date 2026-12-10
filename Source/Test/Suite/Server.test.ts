@@ -668,6 +668,36 @@ suite("MCP server and client connections", () =>
         assert.deepEqual([ fs.statSync(claudePath).mtimeMs, fs.statSync(codexPath).mtimeMs ], before);
     });
 
+    test("manages the skill for one agent: uninstall removes every copy and install targets one scope", async () =>
+    {
+        const skillHome = process.env.VSCODE_ITERATION_MCP_SKILL_HOME;
+        assert.ok(skillHome);
+        const claudePath = path.join(skillHome, ".claude", "skills", "vscode-iteration-mcp", "SKILL.md");
+        const codexPath = path.join(skillHome, ".agents", "skills", "vscode-iteration-mcp", "SKILL.md");
+        await vscode.commands.executeCommand("vscodeIterationMcp.installSkill", "user");
+
+        const removed = await vscode.commands.executeCommand<{ agent: string; results: SkillInstallData["results"] }>(
+            "vscodeIterationMcp.manageSkill",
+            { action: "uninstall", agent: "codex" }
+        );
+        assert.equal(removed.agent, "codex");
+        assert.ok(removed.results.length > 0);
+        assert.ok(removed.results.every((result) => result.agent === "codex" && result.status === "uninstalled"));
+        assert.equal(fs.existsSync(codexPath), false);
+        assert.equal(fs.existsSync(path.dirname(codexPath)), false, "the empty skill directory is removed");
+        assert.equal(fs.existsSync(claudePath), true, "other agents keep their copy");
+
+        const installed = await vscode.commands.executeCommand<SkillInstallData>(
+            "vscodeIterationMcp.manageSkill",
+            { action: "install", agent: "codex", scope: "user" }
+        );
+        assert.equal(installed.scope, "user");
+        assert.deepEqual(installed.results.map((result) => [ result.agent, result.status ]), [
+            [ "codex", "installed" ]
+        ]);
+        assert.equal(fs.existsSync(codexPath), true);
+    });
+
     test("merges durable agent configuration, preserves unrelated content, and fixes project mismatches", async () =>
     {
         const skillHome = process.env.VSCODE_ITERATION_MCP_SKILL_HOME;

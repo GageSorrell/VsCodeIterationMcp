@@ -47,7 +47,7 @@ export function createMcpServer(tools: ReadonlyArray<ToolDefinition> = []): Serv
                 message: `Unknown tool '${request.params.name}'.`
             }));
         }
-        return toCallToolResult(await tool.call(request.params.arguments));
+        return toCallToolResult(await tool.call(request.params.arguments, { client: server.getClientVersion() }));
     });
 
     return server;

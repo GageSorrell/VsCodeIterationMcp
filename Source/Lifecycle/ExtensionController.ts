@@ -18,7 +18,14 @@ import { Result } from "effect";
 import { SettingPort } from "../Settings/Settings";
 import { shouldStartServer } from "./WorkspaceTrust";
 import { type InstallScope, chooseScopeContext } from "../Installation/ScopeService";
-import { type SkillInstallReport, SkillInstaller } from "../Installation/SkillInstaller";
+import {
+    type SkillInstallReport,
+    SkillInstaller,
+    type SkillTargetResult,
+    type SkillUninstallReport
+} from "../Installation/SkillInstaller";
+import { type ManageSkillDecision, chooseManageSkillDecision } from "../Installation/ManageSkillFlow";
+import { agentDisplayName, installedSkillEntries, scopeLabel } from "../Installation/SkillSummary";
 import { type AgentConfigReport, AgentConfigService } from "../Agents/AgentConfig";
 import type { SupportedAgent } from "../Agents/AgentAdapters";
 import { type SidebarMessage, SidebarProvider, type SidebarState } from "../Sidebar/SidebarProvider";
@@ -43,6 +50,7 @@ export const Commands = {
     addToAgents: "vscodeIterationMcp.addToAgents",
     addProjectWorkspaceSettings: "vscodeIterationMcp.addProjectWorkspaceSettings",
     installSkill: "vscodeIterationMcp.installSkill",
+    manageSkill: "vscodeIterationMcp.manageSkill",
     openPortSettings: "vscodeIterationMcp.openPortSettings",
     resetPortOverride: "vscodeIterationMcp.resetPortOverride",
     restartServer: "vscodeIterationMcp.restartServer",
@@ -234,6 +242,7 @@ export class ExtensionController implements vscode.Disposable
         register(Commands.addToAgents, (options?: unknown) => this.addToAgents(options));
         register(Commands.addProjectWorkspaceSettings, (options?: unknown) => this.addProjectWorkspaceSettings(options));
         register(Commands.installSkill, (scope?: unknown) => this.installSkill(scope));
+        register(Commands.manageSkill, (options?: unknown) => this.manageSkill(options));
     }
 
     private registerDefinitionProvider(): void
@@ -260,7 +269,10 @@ export class ExtensionController implements vscode.Disposable
             agents: this.agentConfig.inspectAll(),
             mismatches: this.agentConfig.detectProjectPortMismatches(),
             server: this.server.getStatus(),
-            skills: this.skillInstaller.inspectAll()
+            skills: installedSkillEntries(
+                this.skillInstaller.inspectAll(),
+                (vscode.workspace.workspaceFolders?.length ?? 0) > 1
+            )
         };
     }
 
@@ -472,6 +484,72 @@ export class ExtensionController implements vscode.Disposable
         }
     }
 
+    /**
+     * Runs the sidebar's Manage flow: pick an agent, then uninstall its skill or install it at
+     * one scope. Passing `{ agent, action, scope? }` skips the prompts (used by tests).
+     */
+    private async manageSkill(options?: unknown): Promise<SkillInstallReport | SkillUninstallReport | undefined>
+    {
+        const decision = parseManageSkillOptions(options)
+            ?? await chooseManageSkillDecision(() => this.skillInstaller.inspectAll());
+        if (decision === undefined)
+        {
+            return undefined;
+        }
+        const agentName = agentDisplayName(decision.agent);
+        try
+        {
+            if (decision.action === "uninstall")
+            {
+                const report = await this.skillInstaller.uninstall(decision.agent);
+                this.reportSkillResults(
+                    `VS Code Iteration MCP skill uninstall for ${agentName}`,
+                    report.results,
+                    `The skill is not installed for ${agentName}.`
+                );
+                return report;
+            }
+            const report = await this.skillInstaller.install(decision.scopeContext, [ decision.agent ]);
+            this.reportSkillResults(
+                `VS Code Iteration MCP skill installation for ${agentName} (${scopeLabel(report.scope)})`,
+                report.results,
+                `No ${scopeLabel(report.scope)} skill destination is available for ${agentName}.`
+            );
+            return report;
+        }
+        catch (error: unknown)
+        {
+            const message = error instanceof Error ? error.message : String(error);
+            void vscode.window.showErrorMessage(`VS Code Iteration MCP skill management failed: ${message}`);
+            return undefined;
+        }
+        finally
+        {
+            this.sidebar.refresh();
+        }
+    }
+
+    private reportSkillResults(
+        heading: string,
+        results: ReadonlyArray<SkillTargetResult>,
+        emptyMessage: string
+    ): void
+    {
+        if (results.length === 0)
+        {
+            void vscode.window.showInformationMessage(emptyMessage);
+            return;
+        }
+        const lines = results.map((result: SkillTargetResult) =>
+        {
+            const target = result.path ?? "native destination unavailable";
+            return `${scopeLabel(result.scope)} ${result.status}: ${target}${result.message ? ` (${result.message})` : ""}`;
+        });
+        const failed = results.some((result: SkillTargetResult) => result.status === "error");
+        const text = `${heading} ${failed ? "finished with errors" : "completed"}. ${lines.join("; ")}`;
+        void (failed ? vscode.window.showErrorMessage(text) : vscode.window.showInformationMessage(text));
+    }
+
     private async addToAgents(options?: unknown): Promise<AgentConfigReport | undefined>
     {
         const parsed = parseAgentConfigOptions(options);
@@ -588,6 +666,35 @@ export class ExtensionController implements vscode.Disposable
 function parseScope(value: unknown): InstallScope | undefined
 {
     return value === "project" || value === "user" || value === "system" ? value : undefined;
+}
+
+function parseManageSkillOptions(value: unknown): ManageSkillDecision | undefined
+{
+    if (value === null || typeof value !== "object")
+    {
+        return undefined;
+    }
+    const record = value as Record<string, unknown>;
+    const agent = record.agent === "claude-code" || record.agent === "codex" ? record.agent : undefined;
+    if (agent === undefined)
+    {
+        return undefined;
+    }
+    if (record.action === "uninstall")
+    {
+        return { action: "uninstall", agent };
+    }
+    const scope = parseScope(record.scope);
+    if (record.action !== "install" || scope === undefined)
+    {
+        return undefined;
+    }
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    return {
+        action: "install",
+        agent,
+        scopeContext: scope === "project" && folder !== undefined ? { scope, workspaceFolder: folder } : { scope }
+    };
 }
 
 function parseAgentConfigOptions(value: unknown): {

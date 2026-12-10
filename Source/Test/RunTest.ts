@@ -18,11 +18,11 @@ async function main(): Promise<void>
     // Codex/VS Code-hosted shells can inherit this flag; the test binary must run as Electron.
     delete process.env.ELECTRON_RUN_AS_NODE;
     const extensionDevelopmentPath = path.resolve(__dirname, "..", "..");
-    const extensionTestsPath = path.resolve(__dirname, "suite", "index.js");
+    const extensionTestsPath = path.resolve(__dirname, "Suite", "Index.js");
     // Tests write workspace settings and runtime discovery files, so use disposable copies.
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vscode-iteration-mcp-it-"));
     const workspacePath = path.join(scratch, "trusted-workspace");
-    fs.cpSync(path.resolve(__dirname, "..", "..", "test-fixtures", "trusted-workspace"), workspacePath, { recursive: true });
+    fs.cpSync(path.resolve(__dirname, "..", "..", "Test", "trusted-workspace"), workspacePath, { recursive: true });
     const launchArgs = [ `--folder-uri=${pathToFileURL(workspacePath).toString()}` ];
 
     await runTests({

@@ -29,6 +29,13 @@ Use the connected VS Code Iteration MCP server for the user's open workspace. Di
 
 ## Connection and scope
 
-Ports and authentication belong to extension/agent configuration, not to this skill. Do not hard-code a port, copy credentials into project instructions, or select an arbitrary open VS Code window when workspace routing is ambiguous.
+Ports and authentication belong to extension/agent configuration, not to this skill. Do not hard-code a port or copy credentials into project instructions.
+
+One server connection can reach every trusted VS Code window the user has open. Each tool accepts an optional `workspace` argument: the absolute path of a folder or `.code-workspace` file open in VS Code. Without it, the call goes to the default window, which the server's configuration chooses.
+
+- When unsure which window holds the project, call `workspace_list`. It lists each window's folders and workspace file and marks the default.
+- When working on a project other than the default, pass `workspace` explicitly. Do not pick an arbitrary window when the target is ambiguous; ask the user.
+- Terminal IDs and debug sessions belong to one window. Pass the same `workspace` on every follow-up call that uses them.
+- If a call reports that no window owns the default workspace, call `workspace_list` and retry with `workspace`, or ask the user to open the project in a trusted VS Code window.
 
 The extension sidebar shows server status, port settings, agent registration, and skill installation separately. If connection settings need an update, use the extension's setup workflow for the intended scope/root. A skill or config file existing on disk does not prove that the agent has loaded it; respect native agent trust, restart requirements, and managed policy.

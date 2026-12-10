@@ -31,7 +31,7 @@ interface RootPickItem extends vscode.QuickPickItem
     folder: vscode.WorkspaceFolder;
 }
 
-type PickResult<Item> =
+export type PickResult<Item> =
     | { kind: "selected"; item: Item }
     | { kind: "back" }
     | { kind: "cancel" };
@@ -153,7 +153,8 @@ export async function chooseProjectContext(): Promise<ScopeContext | undefined>
         : undefined;
 }
 
-async function pickOne<Item extends vscode.QuickPickItem>(
+/** Shows one quick pick step; the title-bar Back button resolves as `back` when offered. */
+export async function pickOne<Item extends vscode.QuickPickItem>(
     items: ReadonlyArray<Item>,
     options: {
         activeIndex?: number;

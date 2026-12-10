@@ -16,7 +16,12 @@ export interface DiscoveryCriteria
 {
     /** Project root, `.code-workspace` file, or the client's working directory. */
     workspace: string;
-    /** Requested port from agent configuration; 0 accepts whichever port the window bound. */
+
+    /**
+     * Requested port from agent configuration; 0 accepts whichever port the window bound.
+     * --port applies only to the default target: explicit workspace targets pass 0, because
+     * other windows listen on their own ports.
+     */
     requestedPort: number;
     platform?: NodeJS.Platform;
 }
@@ -64,6 +69,20 @@ function matchScore(record: RuntimeRecord, target: string, platform: NodeJS.Plat
         }
     }
     return best;
+}
+
+/**
+ * Says whether any window contains the workspace, ignoring ports. The bridge uses it to tell
+ * "no window owns the default workspace" apart from a port mismatch or ambiguity on it.
+ */
+export function hasOwner(
+    records: ReadonlyArray<RuntimeRecord>,
+    workspace: string,
+    platform: NodeJS.Platform = process.platform
+): boolean
+{
+    const target = normalize(workspace, platform);
+    return records.some((record: RuntimeRecord) => matchScore(record, target, platform) !== undefined);
 }
 
 function describe(record: RuntimeRecord): string

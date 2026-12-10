@@ -2,7 +2,7 @@
 **/*.ts.map
 dist/**/*.map
 Source/**
-test-fixtures/**
+Test/**
 dist/Test/**
 .vscode/**
 .vscode-test/**
@@ -10,7 +10,7 @@ dist/Test/**
 .github/**
 node_modules/**/.github/**
 node_modules/**/.git/**
-scripts/**
+Script/**
 Milestones.md
 Plan.md
 VsCodeIterationMcp.code-workspace

@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import { readPortSetting } from "../Settings/Settings";
 import { DebuggerService } from "../Debugger/DebuggerService";
 import { createDebuggerTools } from "../Debugger/DebuggerTools";
+import { AgentTerminalService } from "../Terminal/AgentTerminalService";
 import { TerminalService } from "../Terminal/TerminalService";
 import { createTerminalTools } from "../Terminal/TerminalTools";
 
@@ -57,6 +58,8 @@ export class ServerController implements vscode.Disposable
 
     private readonly terminal: TerminalService;
 
+    private readonly agentTerminals: AgentTerminalService;
+
     private readonly overrides: PortOverrideStore;
 
     private readonly paths: RuntimePaths = getRuntimePaths();
@@ -84,6 +87,7 @@ export class ServerController implements vscode.Disposable
     {
         this.debugger = new DebuggerService();
         this.terminal = new TerminalService();
+        this.agentTerminals = new AgentTerminalService(context.extensionUri);
         this.overrides = new PortOverrideStore(context.workspaceState);
         this.registry = new RuntimeRegistry(this.paths.windowsDir);
         this.host = new McpTransportHost({
@@ -257,6 +261,7 @@ export class ServerController implements vscode.Disposable
         this.definitions.dispose();
         this.debugger.dispose();
         this.terminal.dispose();
+        this.agentTerminals.dispose();
         this.statusChanged.dispose();
     }
 

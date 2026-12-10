@@ -11,20 +11,21 @@ import { randomUUID } from "node:crypto";
 import type * as vscode from "vscode";
 import type { AgentConfigInspection, ProjectPortMismatch } from "../Agents/AgentConfig";
 import type { ServerStatus } from "../Mcp/ServerController";
-import type { SkillTargetResult } from "../Installation/SkillInstaller";
+import type { InstalledSkillEntry } from "../Installation/SkillSummary";
 
 export interface SidebarState
 {
     agents: ReadonlyArray<AgentConfigInspection>;
     mismatches: ReadonlyArray<ProjectPortMismatch>;
     server: ServerStatus;
-    skills: ReadonlyArray<SkillTargetResult>;
+    /** Agents that have the skill installed, with the scope of each installation. */
+    skills: ReadonlyArray<InstalledSkillEntry>;
 }
 
 export type SidebarCommand =
     | "vscodeIterationMcp.addProjectWorkspaceSettings"
     | "vscodeIterationMcp.addToAgents"
-    | "vscodeIterationMcp.installSkill"
+    | "vscodeIterationMcp.manageSkill"
     | "vscodeIterationMcp.openPortSettings"
     | "vscodeIterationMcp.resetPortOverride"
     | "vscodeIterationMcp.restartServer"
@@ -105,7 +106,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 const AllowedCommands = new Set<SidebarCommand>([
     "vscodeIterationMcp.addProjectWorkspaceSettings",
     "vscodeIterationMcp.addToAgents",
-    "vscodeIterationMcp.installSkill",
+    "vscodeIterationMcp.manageSkill",
     "vscodeIterationMcp.openPortSettings",
     "vscodeIterationMcp.resetPortOverride",
     "vscodeIterationMcp.restartServer",
@@ -168,7 +169,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--vscode-focu
 label { display: block; margin-bottom: 4px; }
 input { box-sizing: border-box; width: 100%; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); padding: 5px; }
 .item { border-left: 2px solid var(--vscode-textLink-foreground); padding: 4px 0 4px 8px; margin: 6px 0; }
-.item strong { display: inline-block; margin-right: 5px; } code { font-family: var(--vscode-editor-font-family); font-size: .9em; overflow-wrap: anywhere; }
+.item strong { display: inline-block; margin-right: 5px; } ul.skills { list-style: none; margin: 0; padding: 0; } ul.skills .item p { margin: 2px 0 0; } code { font-family: var(--vscode-editor-font-family); font-size: .9em; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -177,7 +178,7 @@ input { box-sizing: border-box; width: 100%; color: var(--vscode-input-foregroun
 const vscode = acquireVsCodeApi();
 let state = ${initialState};
 const allowedCommands = new Set(${JSON.stringify([ ...AllowedCommands ])});
-function esc(value) { return String(value ?? '').replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[character])); }
+function esc(value) { return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character])); }
 function sendCommand(command) { if (allowedCommands.has(command)) vscode.postMessage({ type: 'command', command }); }
 function scopeLabel(item) { return item.scope + (item.workspaceFolder ? ' — ' + item.workspaceFolder : ''); }
 function renderItems(items, emptyText) {
@@ -189,6 +190,14 @@ function renderItems(items, emptyText) {
     return '<div class="item"><strong>' + esc(item.agent) + '</strong><span class="status">' + esc(item.status) + '</span>' + '<p class="muted">' + esc(scopeLabel(item)) + '</p>' + policy + message + target + '</div>';
   }).join('');
 }
+function renderSkills(entries) {
+  if (!entries.length) return '<p class="muted">The skill is not installed for any agent.</p>';
+  return '<ul class="skills">' + entries.map((entry) => {
+    const folder = entry.workspaceFolder ? '<p class="muted"><code>' + esc(entry.workspaceFolder) + '</code></p>' : '';
+    const modified = entry.modified ? '<p class="warning">Differs from the bundled skill.</p>' : '';
+    return '<li class="item"><strong>' + esc(entry.agentName) + '</strong><span class="muted">' + esc(entry.scopeLabel) + '</span>' + folder + modified + '</li>';
+  }).join('') + '</ul>';
+}
 function render() {
   const server = state.server || {}, port = server.port || {}, override = port.overridePort === undefined ? 'None' : String(port.overridePort), requested = server.requestedPort === undefined ? port.requestedPort : server.requestedPort, actual = server.actualPort === undefined ? 'Not bound' : String(server.actualPort);
   const stateMessage = server.message ? '<p class="error">' + esc(server.message) + '</p>' : '', configurationError = server.configurationError ? '<p class="error">' + esc(server.configurationError) + '</p>' : '';
@@ -199,7 +208,7 @@ function render() {
     '<form id="port-form"><label for="port-input">Workspace port override</label><input id="port-input" name="port" type="text" inputmode="numeric" autocomplete="off" placeholder="Blank removes override" value="' + esc(port.overridePort === undefined ? '' : port.overridePort) + '"><div class="actions"><button type="submit">Apply</button><button type="button" class="secondary" data-command="vscodeIterationMcp.resetPortOverride">Reset</button><button type="button" class="secondary" data-command="vscodeIterationMcp.openPortSettings">Open Settings</button></div></form>' +
     '<div class="actions"><button type="button" class="secondary" data-command="vscodeIterationMcp.refresh">Refresh</button>' + (server.state === 'running' ? '<button type="button" class="secondary" data-command="vscodeIterationMcp.restartServer">Restart</button><button type="button" class="secondary" data-command="vscodeIterationMcp.stopServer">Stop</button>' : '<button type="button" data-command="vscodeIterationMcp.startServer">Start</button>') + '</div></section>' +
     '<section aria-labelledby="agents-heading"><h2 id="agents-heading">Agents</h2>' + renderItems(state.agents || [], 'No agent configuration files detected.') + mismatchBlock + '<div class="actions"><button type="button" data-command="vscodeIterationMcp.addToAgents">Add MCP Server to Agents...</button></div></section>' +
-    '<section aria-labelledby="skill-heading"><h2 id="skill-heading">Skill</h2>' + renderItems(state.skills || [], 'No skill installation status available.') + '<div class="actions"><button type="button" data-command="vscodeIterationMcp.installSkill">Install / Update Skill...</button></div></section>';
+    '<section aria-labelledby="skill-heading"><h2 id="skill-heading">Skill</h2>' + renderSkills(state.skills || []) + '<div class="actions"><button type="button" data-command="vscodeIterationMcp.manageSkill">Manage</button></div></section>';
   document.querySelectorAll('[data-command]').forEach((button) => { button.addEventListener('click', () => { const command = button.getAttribute('data-command'); if (command === 'vscodeIterationMcp.refresh') vscode.postMessage({ type: 'refresh' }); else if (allowedCommands.has(command)) sendCommand(command); }); });
   document.getElementById('port-form').addEventListener('submit', (event) => { event.preventDefault(); vscode.postMessage({ type: 'setPortOverride', value: document.getElementById('port-input').value }); });
 }

@@ -14,11 +14,6 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { runTests } from "@vscode/test-electron";
 
-function powershellLiteral(value: string): string
-{
-    return `'${value.replace(/'/g, "''")}'`;
-}
-
 async function main(): Promise<void>
 {
     delete process.env.ELECTRON_RUN_AS_NODE;
@@ -33,7 +28,7 @@ async function main(): Promise<void>
     const userDataDir = path.join(scratch, "user-data");
     const extensionsDir = path.join(scratch, "extensions");
     const workspacePath = path.join(scratch, "trusted-workspace");
-    fs.cpSync(path.join(repositoryRoot, "test-fixtures", "trusted-workspace"), workspacePath, { recursive: true });
+    fs.cpSync(path.join(repositoryRoot, "Test", "trusted-workspace"), workspacePath, { recursive: true });
     fs.mkdirSync(userDataDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
 
@@ -58,7 +53,7 @@ async function main(): Promise<void>
         const exitCode = await runTests({
             version: process.env.VSCODE_TEST_VERSION ?? "1.142.0",
             extensionDevelopmentPath: installedDirectory,
-            extensionTestsPath: path.join(repositoryRoot, "dist", "test", "suite", "index.js"),
+            extensionTestsPath: path.join(repositoryRoot, "dist", "Test", "Suite", "Index.js"),
             launchArgs: [ `--folder-uri=${pathToFileURL(workspacePath).toString()}` ],
             extensionTestsEnv: {
                 VSCODE_ITERATION_MCP_TEST: "1",

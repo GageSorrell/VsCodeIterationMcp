@@ -24,8 +24,11 @@ export interface BridgeArguments
 
 const Usage: string = "Usage: vscode-iteration-mcp-bridge [--workspace <path>] [--port <0-65535>] " +
     "[--connect-timeout <ms>] [--verbose]\n\n" +
-    "Relays MCP over stdio to the VS Code window that owns <path> (default: the current directory).\n" +
-    "--port 0 (default) accepts whichever port that window was assigned.";
+    "Relays MCP over stdio to the trusted VS Code windows open for this user.\n" +
+    "--workspace and --port set the default window: the one that owns <path> (default: the current\n" +
+    "directory) on that port. --port 0 (default) accepts whichever port that window was assigned.\n" +
+    "A tool call may pass a workspace argument (a folder or .code-workspace path) to target another\n" +
+    "window instead; the workspace_list tool lists the windows that can be targeted.";
 
 export function parseBridgeArguments(
     argv: ReadonlyArray<string>,

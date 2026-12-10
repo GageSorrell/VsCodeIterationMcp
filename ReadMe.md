@@ -28,30 +28,32 @@ The package is also reproducible in Windows CI. No Marketplace login, upload, or
 ## Quick start
 
 1. Open a trusted workspace containing the project you want to operate.
-2. Open the **VS Code Iteration MCP** Activity Bar view. The Setup sidebar shows server status, the effective port, agent configuration, and skill status.
+2. Open the **VS Code Iteration MCP** Activity Bar view. The Setup sidebar shows server status, the effective port, agent configuration, and which agents have the skill installed.
 3. Leave `vscodeIterationMcp.port` at `0` for automatic assignment, or set a fixed port in Settings. A workspace sidebar override takes precedence over Settings and can be reset independently.
 4. Use **Add MCP Server to Agents...** to select Claude Code and/or Codex, then choose Project, User, or System scope. Multi-root workspaces prompt for the exact root.
-5. Use **Install Skill...** to copy the bundled workflow guidance to the selected agent scopes.
+5. In the **Skill** section, use **Manage**, choose an agent, and pick **Install to Project**, **Install to User**, or **Install to System** to copy the bundled workflow guidance for that agent.
 6. Ask the configured client to list tools, call `test_echo` in a test session, or use a supported debugger/terminal workflow.
 
 ## Sidebar and commands
 
 The primary sidebar keeps setup state visible without exposing bearer credentials:
 
-![Sanitized release-candidate UI reference showing server, port, agents, and skill sections](docs/images/sidebar.png)
+![Sanitized release-candidate UI reference showing server, port, agents, and skill sections](Documentation/images/sidebar.png)
 
 - **MCP Server** — running/error state, requested port, actual bound port, restart/start/stop, and manual refresh.
 - **Port override** — apply, reset, and open the `vscodeIterationMcp.port` Settings entry.
 - **Agents** — native configuration status by agent, scope, and workspace root, including mismatch and policy results.
-- **Skill** — bundled-skill status and install/update action.
+- **Skill** — the agents that have the bundled skill installed, each followed by its scope (Project, User, or System). **Manage** opens a Command Palette flow: choose an agent, then **Uninstall Skill** (or **Go back**) when it has the skill, or **Install to Project**, **Install to User**, or **Install to System** when it does not.
 
-The Command Palette provides the same actions: start/stop/restart/status, copy HTTP or stdio configuration, add MCP server to agents, apply project workspace settings, install the skill, and manage the port.
+The Command Palette provides the same actions: start/stop/restart/status, copy HTTP or stdio configuration, add MCP server to agents, apply project workspace settings, install or manage the skill, and manage the port.
 
 ## MCP connections
 
 HTTP is intended for the current VS Code window. Use **Copy HTTP Client Configuration** only while the server is running; it contains a live bearer token and should not be committed.
 
 Stdio is the durable option. **Add MCP Server to Agents...** writes a registration that invokes the stable bridge launcher. The bridge discovers the current window endpoint and credentials at connection time, so extension reloads and assigned-port changes do not leave an old token in agent configuration. See [docs/ConnectionExamples.md](docs/ConnectionExamples.md).
+
+One stdio registration can reach every trusted VS Code window open for the user. The bridge's `--workspace` (or its working directory) and `--port` choose the default window. A tool call that passes a `workspace` argument goes to the window that owns that path instead, whichever port that window uses. When no window owns the default and the call has no `workspace`, the call returns an error that points to `workspace` and `workspace_list`. No extra setting or registration change is needed.
 
 ## Tools
 
@@ -72,13 +74,21 @@ The extension exposes these supported MCP tools:
 - `terminal_send_text` sends text with optional Enter execution.
 - `terminal_read` reads retained scrollback, optionally limited to the last N lines, while preserving the user's clipboard when safe.
 
+### Workspace routing
+
+These apply when connecting through the stdio bridge:
+
+- Every tool accepts an optional `workspace` argument: the absolute path of a folder or `.code-workspace` file open in a trusted VS Code window, or a path inside one of its folders. The most specific matching folder wins. Without it, the call goes to the bridge's default window.
+- `workspace_list` lists the reachable windows with their workspace folders, workspace file, port, extension version, and which one is the default. It never returns tokens or endpoints.
+- Terminal IDs and debug sessions belong to the window that created them. Pass the same `workspace` on follow-up calls.
+
 Tool schemas validate inputs and return structured, actionable errors. Terminal scrollback is limited to what VS Code still retains; discarded history cannot be recovered.
 
 ## Agent setup, scopes, and roots
 
 The extension supports Claude Code and Codex at Project, User, and System scopes where native Windows discovery is verified:
 
-![Sanitized release-candidate UI reference showing agent and scope selection](docs/images/setup-prompts.png)
+![Sanitized release-candidate UI reference showing agent and scope selection](Documentation/images/setup-prompts.png)
 
 - **Project** writes the selected workspace root and never silently writes another root.
 - **User** writes the current user's native configuration.
@@ -98,7 +108,7 @@ See [docs/Compatibility.md](docs/Compatibility.md) for the verified matrix and k
 - If a fixed port fails, free it or reset the override; the error is intentional and no fallback port is selected.
 - If an agent cannot connect, prefer the durable stdio registration and confirm that `node` is on the external client's PATH.
 - If a project mismatch is shown, use **Use Workspace Settings at Project Scope** for the affected root and agent.
-- If a skill is modified or partial, use **Install / Update Skill...** and review each per-agent result.
+- If a skill is modified or partial, run **VS Code Iteration MCP: Install Skill...** from the Command Palette and review each per-agent result, or use **Manage** in the sidebar to uninstall and reinstall it for one agent.
 - If terminal output is missing, remember that only retained VS Code scrollback is available and clipboard formats can limit recovery.
 
 ## Data handling and cleanup

@@ -34,7 +34,7 @@ async function main(): Promise<void>
     const extracted = path.join(scratch, "package");
     const workspacePath = path.join(scratch, "trusted-workspace");
     fs.mkdirSync(extracted, { recursive: true });
-    fs.cpSync(path.join(repositoryRoot, "test-fixtures", "trusted-workspace"), workspacePath, { recursive: true });
+    fs.cpSync(path.join(repositoryRoot, "Test", "trusted-workspace"), workspacePath, { recursive: true });
     execFileSync(
         "powershell.exe",
         [
@@ -53,7 +53,7 @@ async function main(): Promise<void>
         const exitCode = await runTests({
             version: process.env.VSCODE_TEST_VERSION ?? "1.142.0",
             extensionDevelopmentPath: path.join(extracted, "extension"),
-            extensionTestsPath: path.join(repositoryRoot, "dist", "test", "suite", "index.js"),
+            extensionTestsPath: path.join(repositoryRoot, "dist", "Test", "Suite", "Index.js"),
             launchArgs: [ `--folder-uri=${pathToFileURL(workspacePath).toString()}` ],
             extensionTestsEnv: {
                 VSCODE_ITERATION_MCP_TEST: "1",

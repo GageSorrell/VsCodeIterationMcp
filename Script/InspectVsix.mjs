@@ -80,7 +80,7 @@ try
     }
     collect(extensionRoot);
     const forbiddenRegexp =
-        /^(test-fixtures|\.vscode-test|\.github|scripts)(\/|$)|^(Milestones|Plan)\.md$|^(\.env|\.npmrc)$/;
+        /^(Test|\.vscode-test|\.github|Script)(\/|$)|^(Milestones|Plan)\.md$|^(\.env|\.npmrc)$/;
     const forbidden = files.filter((file) => forbiddenRegexp.test(file));
     if (forbidden.length)
     {

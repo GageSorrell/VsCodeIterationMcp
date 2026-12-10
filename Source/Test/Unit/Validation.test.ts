@@ -42,11 +42,11 @@ test("defineTool advertises an object JSON Schema and never throws from call", a
 
     assert.equal(tool.inputSchema.type, "object");
     assert.deepEqual((tool.inputSchema as { required?: Array<string> }).required, [ "count" ]);
-    assert.deepEqual(await tool.call({ count: 3 }), Result.succeed(6));
+    assert.deepEqual(await tool.call({ count: 3 }, {}), Result.succeed(6));
 
-    const invalid = await tool.call({ count: "three" });
+    const invalid = await tool.call({ count: "three" }, {});
     assert.ok(Result.isFailure(invalid) && invalid.failure.code === "INVALID_ARGUMENT");
 
-    const thrown = await tool.call({ count: 11 });
+    const thrown = await tool.call({ count: 11 }, {});
     assert.ok(Result.isFailure(thrown) && thrown.failure.code === "NOT_SUPPORTED");
 });
